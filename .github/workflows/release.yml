@@ -78,9 +78,20 @@ jobs:
         run: |
           $TAG = if ($env:DISPATCH_TAG) { $env:DISPATCH_TAG } else { $env:GITHUB_REF_NAME }
           $DIST = "windows/dist"
+          # ⚠️ PowerShell 不会替原生命令展开 `*.zip` 通配符 —— 传过去的是字面量
+          # `windows/dist/*.zip`，gh 找不到文件，报 `no matches found for /*.zip`。
+          # 必须自己用 Get-ChildItem 展开成绝对路径列表。
+          $files = @(Get-ChildItem -Path $DIST -Filter *.zip | ForEach-Object { $_.FullName })
+          $files += (Resolve-Path "$DIST/SHA256SUMS.txt").Path
+          Write-Host "将上传 $($files.Count) 个文件："
+          $files | ForEach-Object { Write-Host "  $_" }
+          if ($files.Count -lt 2) { throw "产物缺失：期望至少一个 zip + SHA256SUMS.txt" }
           # create 先试，失败（release 已存在）就 upload 追加，两个分支都成立。
-          gh release create "$TAG" --generate-notes "$DIST"/*.zip "$DIST/SHA256SUMS.txt" `
-            || gh release upload "$TAG" "$DIST"/*.zip "$DIST/SHA256SUMS.txt" --clobber
+          gh release create "$TAG" --generate-notes @files
+          if ($LASTEXITCODE -ne 0) {
+            gh release upload "$TAG" @files --clobber
+            if ($LASTEXITCODE -ne 0) { throw "上传失败" }
+          }
           Write-Host "--- 发布结果 ---"
           gh release view "$TAG"
 

@@ -3,6 +3,7 @@
   "productName": "DSHNotch",
   "version": "1.0.0",
   "description": "DSH（DeepSeek Harness）灵动岛 · Windows 端",
+  "author": "DeeepMind",
   "main": "src/main.js",
   "scripts": {
     "start": "node scripts/dev.js",
