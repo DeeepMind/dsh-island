@@ -171,7 +171,7 @@ console.log('\n=== T4: 本机 profile 注册状态（回答「装完能不能直
     const inBundles = bundles.includes(BUNDLE);
 
     check('插件装在 dependencies 里', inDeps,
-      '还没装 —— 先在 DSH 插件管理器输入 git+https://github.com/OWNER/REPO.git');
+      '还没装 —— 先在 DSH 插件管理器输入 git+https://github.com/DeeepMind/dsh-island.git');
 
     // 复刻宿主 packageDirFromAnchor：按包名在 node_modules 下找
     let resolvable = false;

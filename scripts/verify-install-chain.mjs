@@ -9,7 +9,7 @@ const caPaths = [
 const cas = caPaths.filter(p => fs.existsSync(p)).map(p => fs.readFileSync(p, 'utf8'));
 const agent = new https.Agent({ ca: [...(https.globalAgent.options.ca || []), ...cas] });
 
-const RELEASE_REPO = 'OWNER/REPO';
+const RELEASE_REPO = 'DeeepMind/dsh-island';
 
 function get(url, followRedirects = true) {
   return new Promise((resolve, reject) => {

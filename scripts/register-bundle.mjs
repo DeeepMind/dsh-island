@@ -204,7 +204,7 @@ if (inBundles) {
 if (!inDeps) {
   console.error('\n❌ 这个 profile 的 dependencies 里没有本插件。');
   console.error('   先在 DSH 的插件页安装：');
-  console.error('   git+https://github.com/OWNER/REPO.git');
+  console.error('   git+https://github.com/DeeepMind/dsh-island.git');
   process.exit(1);
 }
 if (!resolves(dir)) {
