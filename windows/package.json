@@ -1,0 +1,56 @@
+{
+  "name": "dsh-notch-windows",
+  "productName": "DSHNotch",
+  "version": "1.0.0",
+  "description": "DSH（DeepSeek Harness）灵动岛 · Windows 端",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "node scripts/dev.js",
+    "test": "node test/run.js",
+    "perf": "node scripts/perf.js",
+    "shots": "node scripts/shots.js",
+    "icons": "node scripts/make-icons.js",
+    "electron:install": "install-electron",
+    "dist": "electron-builder --win --x64",
+    "dist:dir": "electron-builder --win --x64 --dir",
+    "sums": "node scripts/make-sums.js",
+    "asar": "node scripts/make-asar.js"
+  },
+  "devDependencies": {
+    "electron": "^44.0.0",
+    "electron-builder": "^26.15.3",
+    "install-electron": "^1.0.0",
+    "jsdom": "^31.0.1"
+  },
+  "build": {
+    "appId": "com.dshnotch.windows",
+    "productName": "DSHNotch",
+    "icon": "assets/icon.ico",
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "zip"
+      ],
+      "artifactName": "DSHNotch-${version}-win-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false,
+      "createDesktopShortcut": false,
+      "createStartMenuShortcut": true,
+      "shortcutName": "DSHNotch"
+    },
+    "directories": {
+      "output": "dist"
+    }
+  },
+  "dependencies": {
+    "jsdom": "^31.0.1"
+  }
+}

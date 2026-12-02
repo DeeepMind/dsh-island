@@ -1,0 +1,15 @@
+node_modules/
+.DS_Store
+*.log
+dist/
+.idea/
+.vscode/
+test/.tmp/
+
+# swift 构建产物
+swift/.build/
+swift/tools/zstdlite/bin/
+
+# 本地打包中间产物
+*.asar
+.wrangler/
