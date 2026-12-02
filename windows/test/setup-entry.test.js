@@ -213,9 +213,11 @@ console.log('\n=== S5: 托盘里也有同一个入口 ===');
 console.log('\n=== S6: 插件的 Windows 自动安装分支仍然在 ===');
 {
   const lib = fs.readFileSync(path.join(__dirname, '..', '..', 'lib', 'index.js'), 'utf8');
-  check("win32 走 ensureWindowsAppInstalled", /platform === 'win32'[\s\S]{0,200}ensureWindowsAppInstalled/.test(lib));
+  check("非 win32 一律 skip（本插件仅支持 Windows）",
+    /if \(platform !== 'win32'\)[\s\S]{0,160}skip/.test(lib));
   check('资产名按平台分叉', /DSHNotch-' \+ ver \+ '-win-/.test(lib), '资产名没分叉');
-  check('darwin 分支没被改动', /if \(platform !== 'darwin'\)[\s\S]{0,120}未支持的平台/.test(lib));
+  check('不再有 darwin 分支（macOS 支持已移除）',
+    !/darwin/.test(lib.split('\n').filter((l) => !/^\s*(\/\/|\*)/.test(l)).join('\n')));
 }
 
 console.log('\n=== S7: 快照字段必须容缺（否则首帧白屏）===');
@@ -289,7 +291,7 @@ console.log('\n=== S8: 窗口架构契约（固定最大窗口 + 穿透 + 顶端
   check('index.html 已无 .neck（窗口顶=屏顶，连接器失去存在理由）',
     !/class="neck"/.test(raw.html));
 
-  // 形状：顶平 + 底圆角。对齐 swift/UI/NotchShape.swift 的结论。
+  // 形状：顶平 + 底圆角（贴屏幕顶端时的设计约定）。
   check('岛本体只有底部圆角（顶部方角贴屏幕顶边）',
     /border-radius:\s*0 0 var\(--r-collapsed\)/.test(code.styles),
     (code.styles.match(/border-radius:[^;]*/) || [''])[0]);
@@ -361,7 +363,7 @@ console.log('\n=== S9: 桥的 pending 必须一路透传到界面 ===');
 }
 
 console.log('\n=== S10: 交互与动效契约（Mac 对齐口径 + v2 三道防线）===');
-// 设计口径逐条来自 swift/UI/NotchContentView.swift，失配的症状全是
+// 设计口径（视觉约定），失配的症状全是
 // 「看起来不如 Mac」而非报错，所以用源码断言钉死。
 {
   check('悬停驻留与 Mac 同档（开 200ms / 收 350ms）',

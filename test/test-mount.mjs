@@ -205,9 +205,6 @@ console.log('\n=== T5: 登记脚本（用户唯一要做的动作）===');
     Array.isArray(pkg.files) && pkg.files.includes('scripts'), JSON.stringify(pkg.files));
 
   const s1 = path.join(ROOT, 'scripts', 'register-bundle.mjs');
-  const s2 = path.join(ROOT, 'scripts', 'setup.command');
-  check('scripts/register-bundle.mjs 存在', fs.existsSync(s1));
-  check('scripts/setup.command 存在（双击即可，不必开终端）', fs.existsSync(s2));
 
   if (fs.existsSync(s1)) {
     const src = fs.readFileSync(s1, 'utf8');
@@ -222,46 +219,6 @@ console.log('\n=== T5: 登记脚本（用户唯一要做的动作）===');
     check('幂等（已在 bundles 里就不重复添加）', /已在 bundles 里，无需改动/.test(src));
   }
 
-  if (fs.existsSync(s2)) {
-    const sh = fs.readFileSync(s2, 'utf8');
-    // 脚本必须走官方 CLI 的 remove → add cycle，而不是手改 JSON。
-    // 原因：宿主 CLI 只同步「本次新增」的依赖（源码里
-    // `for (const name of dependencies) { if (beforeDeps.has(name)) continue; … }`），
-    // 对「已在 dependencies、不在 bundles」的插件直接 add 会被
-    // "Already up to date" 跳过。先 remove 让它变成未安装，add 才是真新增。
-    if (fs.existsSync(s2)) {
-      const sh2 = fs.readFileSync(s2, "utf8");
-      check("setup.command 调用宿主官方 CLI（官方支持的增删入口）",
-        sh2.includes("plugin --profile") && sh2.includes("add"), "没找到 CLI 调用");
-      check("setup.command 先 remove 再 add（绕过 Already up to date 跳过）",
-        /remove[\s\S]{0,400}add/.test(sh2) || /remove.*\n.*add/.test(sh2),
-        "缺少 remove → add 的顺序");
-      check("setup.command 登记后自己核对结果（CLI 不会报告 bundles 是否同步）",
-        /in_bundles/.test(sh2), "没有核对逻辑");
-      check("CLI 失败时有兜底（直接改 manifest）", sh2.includes("bak-register"));
-    }
-
-    // 可执行位只在 POSIX 上存在。NTFS 不做这件事 —— `mode` 恒为 666，
-    // 和「有没有设过 +x」无关。所以这条在 Windows 上**测不出任何东西**：
-    // 真判它就会永红（本仓库 2026-10-10 起就是这样），假判它就等于不测。
-    //
-    // 处置：只在 POSIX 上判；Windows 上改为「明确记录跳过」，让日志里
-    // 看得见这条没被验证，而不是伪装成通过。
-    const mode = fs.statSync(s2).mode & 0o777;
-    if (process.platform === 'win32') {
-      console.log('  ⏭️  setup.command 的可执行位在 Windows 上不成立（NTFS 无 +x，mode=' +
-        mode.toString(8) + '），本平台跳过');
-    } else {
-      check('setup.command 是可执行的（双击才会跑）',
-        (mode & 0o111) !== 0, 'mode=' + mode.toString(8));
-    }
-    check('setup.command 自己找 profile（不要求用户填）',
-      /dsh-desktop-host/.test(sh) && /PROFILES/.test(sh));
-    check('setup.command 提示要重启 DSH', /重启/.test(sh));
-    // 中文文件名在部分工具链下会显示成问号，这里守 ASCII 文件名
-    check('文件名是纯 ASCII（避免编码环境下的显示问题）', /^[\x20-\x7e]+$/.test(path.basename(s2)),
-      path.basename(s2));
-  }
 }
 
 console.log('\n' + '='.repeat(44));

@@ -256,13 +256,16 @@ if (!/NODE_TLS_REJECT_UNAUTHORIZED/.test(srv)) {
   check('不得为了下载而关闭 TLS 校验（全局开关必须不存在）', false, 'NODE_TLS_REJECT_UNAUTHORIZED 出现了');
 }
 // 与上一条**并存**才完整：既要严禁「关掉校验」，又要真的能过企业 MITM。
-// 做法是把系统钥匙串里被信任的 CA 也纳入信任集合（Node 官方
+// 做法是把系统信任的根证书也纳入信任集合（Node 官方
 // `--use-system-ca` 的等价物）—— 证书链照常严格校验，只是信任源变多。
-check('读系统钥匙串的根证书（企业 MITM / 抓包环境）',
-  /find-certificate/.test(srv) && /SystemRootCertificates\.keychain/.test(srv)
-  && /System\.keychain/.test(srv));
-check('只在 macOS 上读钥匙串（其它平台不执行 security）',
-  /process\.platform === 'darwin'/.test(srv) && /\/usr\/bin\/security/.test(srv));
+// 本插件仅支持 Windows，所以读取源是 Windows 侧的证书文件 / NODE_EXTRA_CA_CERTS。
+check('读系统根证书（企业 MITM / 抓包环境）',
+  /systemCACertificates/.test(srv) && /NODE_EXTRA_CA_CERTS/.test(srv));
+check('不再走 macOS 钥匙串（已移除 macOS 支持）',
+  !/find-certificate/.test(srv) && !/SystemRootCertificates\.keychain/.test(srv)
+  && !/process\.platform === 'darwin'/.test(srv));
+check('Windows 侧从文件读 CA（沙箱下 spawn certutil 会 EBUSY）',
+  /Steamcommunity_302|caddy-storage|readFileSync\(caPath/.test(srv));
 check('httpsGet 把系统 CA 交给 TLS（不是只信内置 CA）',
   /const trustCA = tlsTrustOptions\(\)/.test(srv) && /opts\.ca = trustCA/.test(srv));
 check('系统 CA 有进程内缓存（不每次请求都读钥匙串）',
@@ -295,8 +298,9 @@ check('大文件流式落盘（不整包进内存）',
   /sink = null/.test(srv) && /createWriteStream\(destPath\)/.test(srv) && /sha256File/.test(srv));
 check('下载有停滞看门狗与总时限（半死连接必须被掐断）',
   /stallMs/.test(srv) && /budgetMs/.test(srv) && /下载停滞/.test(srv) && /总时限/.test(srv));
+// 定义 1 处 + 调用 1 处（Windows 安装路径）。移除 macOS 后不再有第二处调用。
 check('安装包逐源回退（直连放弃换镜像，摘要源与 zip 源解耦）',
-  /downloadAssetWithFallback/.test(srv) && (srv.match(/downloadAssetWithFallback\(/g) || []).length >= 3,
+  /downloadAssetWithFallback/.test(srv) && (srv.match(/downloadAssetWithFallback\(/g) || []).length >= 2,
   '出现次数 = ' + (srv.match(/downloadAssetWithFallback\(/g) || []).length);
 check('302 跳转不丢自定义参数（大下载跳 CDN 时刹车必须还在）',
   /sink, stallMs, budgetMs, minBps,/.test(srv));

@@ -121,9 +121,11 @@ console.log('\n=== R2: placement 真的反映到 DOM（本次修复的核心）=
   }
 }
 
-console.log('\n=== R3: platformMode 映射到主题（auto → windows）===');
+console.log('\n=== R3: platformMode 映射到主题（恒为 windows）===');
 {
-  const table = [['auto', 'windows'], ['windows', 'windows'], ['macos', 'macos']];
+  // 本渲染层只在 Windows 跑，主题恒为 windows。
+  // 'macos' 已被移除：送进来也只会落到 windows，不会切到不存在的主题。
+  const table = [['auto', 'windows'], ['windows', 'windows'], ['macos', 'windows']];
   for (const [mode, want] of table) {
     const { window, api } = boot();
     api.onSnapshot(snap({ platformMode: mode }));

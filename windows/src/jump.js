@@ -2,7 +2,7 @@
 /**
  * 从岛跳到 DSH 里的对应对话 —— Windows 版。
  *
- * 移植自 `swift/Sources/DSHNotch/Core/SessionJump.swift`。
+ * 跳转流程实现。
  *
  * ## 与 macOS 版的差异（都是被迫的，不是偷懒）
  *

@@ -70,9 +70,8 @@ function which(bin) {
 }
 
 const CURL = which(process.platform === 'win32' ? 'curl.exe' : 'curl');
-const DITTO = process.platform === 'darwin' ? '/usr/bin/ditto' : null;
 
-/** 解压 zip：macOS 用 ditto（保权限），Windows 用 PowerShell Expand-Archive。 */
+/** 解压 zip。Windows 用 tar（Win10+ 自带 bsdtar），其它平台用 unzip。 */
 function unzip(zip, dest) {
   if (process.platform === 'win32') {
     // 不用 spawn powershell —— 本仓库实测受限环境下 spawnSync powershell.exe
@@ -81,7 +80,7 @@ function unzip(zip, dest) {
     execFileSync('tar', ['-xf', zip, '-C', dest], { stdio: 'pipe' });
     return;
   }
-  execFileSync(DITTO, ['-x', '-k', zip, dest]);
+  execFileSync('unzip', ['-q', zip, '-d', dest]);
 }
 
 /** 从二进制文件头判架构 —— 替代 macOS 的 `file -b`。 */
@@ -109,100 +108,36 @@ function binaryArch(bin) {
   return 'unknown';
 }
 
-console.log('\n=== T1: 已安装时必须不动它 ===');
+console.log('\n=== T3: 非 Windows 平台一律跳过 ===');
 {
-  // 造一个「完整的 app」在假目录里，安装器应判定为 present 且零动作
-  const app = path.join(FAKE_DIR, 'DSHNotch.app', 'Contents');
-  fs.mkdirSync(path.join(app, 'MacOS'), { recursive: true });
-  fs.mkdirSync(path.join(app, 'Resources'), { recursive: true });
-  fs.writeFileSync(path.join(app, 'MacOS', 'DSHNotch'), 'fake');
-  fs.writeFileSync(path.join(app, 'Resources', 'zstdlite'), 'fake');
-  const before = fs.statSync(path.join(app, 'MacOS', 'DSHNotch')).mtimeMs;
-
-  // platform 必须显式钉成 darwin：这些夹具造的是 .app 结构，
-  // 而 ensureAppInstalled 默认取 process.platform —— 在 Windows 上跑本套件时
-  // 会走 Windows 分支去联网，下面所有判据全部失效（症状是「present 报 error」）。
-  // 这类测试的输入是固定的，就该把平台也固定，不能让宿主环境决定测哪条分支。
-  const r = await mod.ensureAppInstalled({ installDir: FAKE_DIR, platform: 'darwin', log: () => {}, launch: false });
-  check('已装则报 present', r.status === 'present', JSON.stringify(r));
-  const after = fs.statSync(path.join(app, 'MacOS', 'DSHNotch')).mtimeMs;
-  check('已装则一个字节都不动', before === after, before + ' vs ' + after);
-}
-
-console.log('\n=== T1b: 已装也要「请求启动」（否则重启 DSH 后永远没岛）===');
-{
-  // 曾经的缺陷：present 直接 return，从不启动 app。
-  // DSH 重启后 app 不会自己回来 → 用户眼里就是「插件在、重启了、却没岛」。
-  const calls = [];
-  const fakeSpawn = (cmd, args, opts) => { calls.push({ cmd, args, opts }); return { on() {}, unref() {} }; };
-  const r = await mod.ensureAppInstalled({ installDir: FAKE_DIR, platform: 'darwin', log: () => {}, spawnImpl: fakeSpawn });
-  check('present 时报告已请求启动', r.status === 'present' && r.launched === true, JSON.stringify(r));
-  check('确实调了 open 且指向已装的 app',
-    calls.length === 1 && calls[0].cmd === 'open' && String(calls[0].args[0]).includes('DSHNotch.app'),
-    JSON.stringify(calls));
-
-  // 反向断言：launch:false 必须真的零动作（测试环境不能真去开 app）
-  const calls2 = [];
-  const r2 = await mod.ensureAppInstalled({
-    installDir: FAKE_DIR, platform: 'darwin', log: () => {}, launch: false,
-    spawnImpl: (c) => { calls2.push(c); return { on() {}, unref() {} }; },
-  });
-  check('launch:false 时零动作', calls2.length === 0 && r2.launched === false, JSON.stringify(r2));
-
-  // 启动失败（ENOENT）不能把插件带崩：必须挂 error 监听而不是靠 try/catch
-  let listened = false;
-  const r3 = await mod.ensureAppInstalled({
-    installDir: FAKE_DIR, platform: 'darwin', log: () => {},
-    spawnImpl: () => ({ on(ev) { if (ev === 'error') listened = true; }, unref() {} }),
-  });
-  check('对 open 挂了 error 监听（失败不致命）', listened === true && r3.launched === true, String(listened));
-}
-
-console.log('\n=== T2: 残缺的包不覆盖 ===');
-{
-  // 模拟真实事故：.app 在，但 zstdlite 缺失（早期路径错位）
-  const dir = path.join(ROOT, 'test', '.tmp', 'broken-install');
-  fs.rmSync(dir, { recursive: true, force: true });
-  const app = path.join(dir, 'DSHNotch.app', 'Contents', 'MacOS');
-  fs.mkdirSync(app, { recursive: true });
-  fs.writeFileSync(path.join(app, 'DSHNotch'), 'fake');
-
-  const r = await mod.ensureAppInstalled({ installDir: dir, platform: 'darwin', log: () => {} });
-  check('残缺包判为 broken', r.status === 'broken', JSON.stringify(r));
-  check('明说不会自动覆盖', String(r.detail).includes('不自动覆盖'), r.detail);
-  check('残缺包仍在原处（没被删也没被替）', fs.existsSync(path.join(app, 'DSHNotch')));
-  fs.rmSync(dir, { recursive: true, force: true });
-}
-
-console.log('\n=== T3: 不支持的平台直接跳过 ===');
-{
-  // 注意这里**不能**再断言 win32 跳过：Windows 分支已经实现了（见 ensureWindowsAppInstalled），
-  // win32 现在会走真实安装流程。这条断言曾经是「macOS-only 时期」的遗留，
-  // 留着就等于把已实现的功能当成缺陷来测。
+  // 本插件仅支持 Windows：除 win32 外全部跳过，且跳过理由要写清楚，
+  // 不能只回一个 status 让人猜。
   const r2 = await mod.ensureAppInstalled({ installDir: FAKE_DIR, platform: 'linux', log: () => {} });
   check('linux 跳过', r2.status === 'skip', JSON.stringify(r2));
   const r3 = await mod.ensureAppInstalled({ installDir: FAKE_DIR, platform: 'aix', log: () => {} });
   check('其它平台跳过', r3.status === 'skip', JSON.stringify(r3));
-  // win32 不再是 skip —— 断言它「走到了 Windows 分支」（用空目录必然落到下载前失败，
-  // 但 status 一定不是 skip，这就能区分「跳过」和「真在装」）。
+  const rd = await mod.ensureAppInstalled({ installDir: FAKE_DIR, platform: 'darwin', log: () => {} });
+  check('darwin 也跳过（macOS 支持已移除）', rd.status === 'skip', JSON.stringify(rd));
+  check('跳过理由点明仅支持 Windows', /Windows/.test(String(rd.detail)), rd.detail);
+  // win32 不走「跳过」分支 —— 它要用空目录落到下载前的失败，
+  // 但 status 一定不是 skip，这就能区分「跳过」和「真在装」。
   const rw = await mod.ensureAppInstalled({
     installDir: path.join(ROOT, 'test', '.tmp', 'no-such-win-dir'),
     platform: 'win32', log: () => {}, dryRun: true,
   });
-  check('win32 不再走「跳过」分支（Windows 安装已实现）', rw.status !== 'skip', JSON.stringify(rw));
+  check('win32 不走「跳过」分支（走真实安装流程）', rw.status !== 'skip', JSON.stringify(rw));
   fs.rmSync(path.join(ROOT, 'test', '.tmp', 'no-such-win-dir'), { recursive: true, force: true });
 }
 
 console.log('\n=== T4: 架构不认识就不下载 ===');
 {
-  const r = await mod.ensureAppInstalled({ installDir: FAKE_DIR, platform: 'darwin', nodeArch: 'mips', log: () => {} });
+  const r = await mod.ensureAppInstalled({ installDir: FAKE_DIR, platform: 'win32', nodeArch: 'mips', log: () => {}, dryRun: true });
   check('未知架构跳过（不会瞎下）', r.status === 'skip', JSON.stringify(r));
 }
 
 console.log('\n=== T5: 真连 GitHub：版本解析 + 下载 + 校验 + 解压 ===');
 {
-  console.log('     工具：curl=' + (CURL || '❌ 没找到') + '  ditto=' + (DITTO || '（本平台不用）')
-    + '  tar=' + (process.platform === 'win32' ? (which('tar.exe') || '❌ 没找到') : '（本平台不用）'));
+  console.log('     工具：curl=' + (CURL || '❌ 没找到'));
   let ver = null;
   if (!CURL) {
     // 缺工具就到此为止，但必须**明确报出来**，不能静默"通过"，
@@ -284,27 +219,14 @@ console.log('\n=== T5: 真连 GitHub：版本解析 + 下载 + 校验 + 解压 =
             fs.rmSync(un, { recursive: true, force: true });
             fs.mkdirSync(un, { recursive: true });
             unzip(zip, un);
-            // appInstallState 判的是 macOS .app 包结构；Windows 资产是 zip 里的
-            // exe + DLL 平铺结构，所以这条断言只在 mac 上成立 —— Windows 上
-            // 验包结构的同类断言在 test-install-win.mjs 里（29 项）。
-            const st = mod.appInstallState(un, fs, path);
-            if (process.platform === 'darwin') {
-              check('解压出来的包是「可用包」（bin + zstdlite 都在）', st.ok === true, JSON.stringify(st));
-              const bin = path.join(un, 'DSHNotch.app', 'Contents', 'MacOS', 'DSHNotch');
-              if (fs.existsSync(bin)) {
-                const archOut = binaryArch(bin);
-                check('包内二进制架构正确', archOut.includes(arch === 'arm64' ? 'arm64' : 'x86_64'), archOut);
-              } else { check('包内二进制架构正确', false, '没有二进制'); }
-            } else {
-              console.log('     ℹ️  非 macOS：appInstallState 判的是 .app 结构，本平台不适用');
-              console.log('        （Windows 包的解压/结构断言在 test-install-win.mjs）');
-              const anyBin = fs.readdirSync(un).find((f) => /\.exe$/i.test(f));
-              check('解压出来的包非空且含可执行文件', !!anyBin, fs.readdirSync(un).join(', ').slice(0, 120));
-              if (anyBin) {
-                const archOut = binaryArch(path.join(un, anyBin));
-                check('包内二进制架构正确（读 PE 头）',
-                  archOut.includes(arch === 'arm64' ? 'arm64' : 'x86_64'), archOut);
-              }
+            // Windows 产物是 exe + DLL 平铺结构。包结构断言集中在
+            // test-install-win.mjs，这里只确认「解压出来的东西非空且含 exe」。
+            const anyBin = fs.readdirSync(un).find((f) => /\.exe$/i.test(f));
+            check('解压出来的包非空且含可执行文件', !!anyBin, fs.readdirSync(un).join(', ').slice(0, 120));
+            if (anyBin) {
+              const archOut = binaryArch(path.join(un, anyBin));
+              check('包内二进制架构正确（读 PE 头）',
+                archOut.includes(arch === 'arm64' ? 'arm64' : 'x86_64'), archOut);
             }
             fs.rmSync(un, { recursive: true, force: true });
           } catch (e) {

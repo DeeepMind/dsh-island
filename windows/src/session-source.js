@@ -2,7 +2,7 @@
 /**
  * 会话数据源 —— Windows 版。
  *
- * 移植自 `swift/Sources/DSHNotch/Core/SessionSource.swift`，行为一一对应。
+ * 会话发现与事件解码。
  * 那一侧有详细的中文注释说明「为什么这么设计」，这里只保留决策要点，
  * 需要看完整推导去读 Swift 版。
  *

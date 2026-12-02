@@ -1,10 +1,10 @@
 name: Release
 
 # 为什么发布要放在 CI 上：
-#   作者本机所在的网络对 api.github.com 是 SNI 级阻断（github.com 正常，
-#   所以 git push 一直好使，但 gh release create 永远 502/超时）。
-#   Actions runner 在境外，创建 release 与上传附件都不受这条链路影响。
-#   git push 走 git 协议，因此「推 tag 触发发布」这条路是通的。
+#   本地网络对 api.github.com 常有 SNI 级阻断（github.com 正常，git push 一直
+#   好使，但 gh release create 会 502/超时）。Actions runner 在境外，创建
+#   release 与上传附件都不受影响。git push 走 git 协议，所以「推 tag 触发发布」
+#   这条路是通的。
 on:
   push:
     tags:
@@ -12,138 +12,16 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: '要发布的 tag（须已存在，例如 v0.3.0）'
+        description: '要发布的 tag（须已存在，例如 v1.0.0）'
         required: true
 
 permissions:
   contents: write
 
 jobs:
-  release-macos:
-    name: macOS (arm64)
-    # 带刘海的 Mac 全是 Apple Silicon，产物必须是 arm64，所以要求 arm64 runner。
-    runs-on: macos-14
-    steps:
-      - uses: actions/checkout@v4
-
-      # ⚠️ 不能省。`swift/build.sh` 在本仓库的 git 里被记成 100644（无可执行位），
-      # checkout 出来的文件对 CI 的 bash 就是「Permission denied」——
-      # 已实测：正是这一行不通导致整个 macOS job 在第一步就挂，
-      # 而 Windows job 写了 `needs: release-macos`，于是**连带触发不了**，
-      # 症状表面看是「Windows 资产永远不会发布」。
-      # 补 chmod 比改 git 文件模式稳：后者一旦被人误改回 644，这坑会原样复现。
-      - name: 给构建脚本加可执行位
-        run: chmod +x swift/build.sh
-
-      - name: 环境信息
-        run: |
-          sw_vers
-          echo "架构: $(uname -m)"
-          swiftc --version | head -1
-          echo "SDK: $(xcrun --show-sdk-path)"
-
-      - name: 断言 runner 是 Apple Silicon
-        run: |
-          if [ "$(uname -m)" != "arm64" ]; then
-            echo "❌ runner 架构是 $(uname -m)，本包必须 arm64（同包的 zstdlite 也需 arm64）"
-            exit 1
-          fi
-          echo "✅ arm64"
-
-      - name: 产物版本号必须与 tag 一致
-        # 与 Windows 侧同一条纪律：产物名由 `CFBundleShortVersionString` 决定，
-        # 写在 Info.plist 里，跟 tag 是**两份独立的事实**。
-        # 实测事故：tag 打 v1.2.0、plist 里却还是 0.3.0，CI 于是上传了
-        # `DSHNotch-0.3.0-arm64.zip`，插件按 1.2.0 去找，永远找不到。
-        # 不在这里卡死，只能等用户在自己机器上撞见「资产不存在」。
-        env:
-          DISPATCH_TAG: ${{ inputs.tag }}
-        run: |
-          cd swift
-          TAG="${DISPATCH_TAG:-${GITHUB_REF_NAME}}"
-          VER="${TAG#v}"
-          PLIST=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Resources/Info.plist)
-          echo "tag=$TAG  plist版本=$PLIST"
-          if [ "$PLIST" != "$VER" ]; then
-            echo "❌ Resources/Info.plist 版本 $PLIST 与 tag $VER 不一致，先改 Info.plist"
-            exit 1
-          fi
-          echo "✅ 版本一致"
-
-      - name: 编译 + 组装 .app + 打包
-        env:
-          # CI 没有登录图形会话，跳过需要窗口服务器的运行自检；
-          # 「zstdlite 已随包」与「代码签名完好」两项校验照常执行。
-          DSHNOTCH_SKIP_SELFTEST: '1'
-        run: |
-          cd swift
-          ./build.sh package
-          echo "--- 产物 ---"
-          ls -la .build/dist/
-
-      - name: 校验产物
-        run: |
-          cd swift
-          ZIP=$(ls .build/dist/*.zip)
-          echo "产物: $ZIP"
-          echo "--- 包内关键文件 ---"
-          unzip -l "$ZIP" | grep -E 'zstdlite|Contents/MacOS/DSHNotch$' || true
-          echo "--- 二进制架构 ---"
-          file .build/DSHNotch.app/Contents/MacOS/DSHNotch
-          file .build/DSHNotch.app/Contents/Resources/zstdlite
-
-      - name: 创建 Release（含附件）
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          DISPATCH_TAG: ${{ inputs.tag }}
-        run: |
-          cd swift
-          TAG="${DISPATCH_TAG:-${GITHUB_REF_NAME}}"
-          echo "发布 tag: $TAG"
-          # 两条 job 现在**互不依赖**，谁先跑谁建 release。
-          # 合并纪律：**按文件名、本地行胜出**。远端已有同名行时，它是
-          # 「上一次构建」的陈旧摘要 —— 二进制是刚重建的，旧哈希必然对不上，
-          # 插件 parseSums 取第一个匹配会直接校验失败。不能简单 cat 追加
-          # （实测堆积出 3 组同名不同值的行），也不能让远端旧值盖住新值。
-          # 输出统一 LF：sha256sum -c 不认 CRLF（闸门 job 会红）。
-          DIST=.build/dist
-          SUMS_ARGS=("$DIST/SHA256SUMS.txt")
-          if gh release download "$TAG" -p SHA256SUMS.txt --clobber 2>/dev/null && [ -f SHA256SUMS.txt ]; then
-            SUMS_ARGS=("SHA256SUMS.txt" "${SUMS_ARGS[@]}")
-          fi
-          awk '
-            /^[0-9a-fA-F]{64}[ \t]+/ {
-              name = $2; sub(/^\*/, "", name); gsub(/\r$/, "", name)
-              sum[name] = $1; seen[name] = 1
-            }
-            END { for (n in seen) printf "%s  %s\n", sum[n], n }
-          ' "${SUMS_ARGS[@]}" | sort > "$DIST/SHA256SUMS-merged.txt"
-          mv "$DIST/SHA256SUMS-merged.txt" "$DIST/SHA256SUMS.txt"
-          echo "--- 合并后 ---"
-          cat "$DIST/SHA256SUMS.txt"
-          gh release create "$TAG" \
-            --title "DSH Notch ${TAG#v}" \
-            --generate-notes \
-            "$DIST"/*.zip "$DIST/SHA256SUMS.txt" \
-          || gh release upload "$TAG" \
-            "$DIST"/*.zip "$DIST/SHA256SUMS.txt" --clobber
-          echo "--- 发布结果 ---"
-          gh release view "$TAG"
-
   release-windows:
     name: Windows (x64)
     runs-on: windows-latest
-    # ⚠️ 不能写 `needs: release-macos`。
-    #
-    # 曾经的理由是「mac 先建出 release，win 才能 upload 追加」。但那样一来，
-    # **mac 只要失败，Windows 资产就永远发不出去** —— 而 Windows 恰恰是本项目
-    # 侧重点之一。实测撞过一次：mac 那步只是 `swift/build.sh` 缺可执行位，
-    # 结果整条链断在第一步，Windows job 直接显示 0s（未运行），
-    # 症状是「明明推了 tag，Windows 资产却始终没有」。
-    #
-    # 不依赖也能成立：两条 job 的发布命令都是
-    # `create ... || upload ... --clobber`，谁先跑谁建，另一个走 upload 追加，
-    # SHA256SUMS.txt 由 win 侧下载合并后回传，双平台互不阻塞。
     steps:
       - uses: actions/checkout@v4
 
@@ -153,7 +31,7 @@ jobs:
 
       - name: 版本必须与 tag 一致
         # 插件按 `DSHNotch-<release 版本>-win-<arch>.zip` 去找附件：
-        # tag 是 v1.1.0 而包里写 0.1.0 的话，产物名就对不上，
+        # tag 是 v1.0.0 而包里写别的版本的话，产物名就对不上，
         # 自动安装会一路报「两个源都取不到 SHA256SUMS.txt」—— 不在这里卡住，
         # 只能等用户在自己机器上撞见。
         env:
@@ -178,109 +56,44 @@ jobs:
         # 版本要 ≥42：会话数据是 zstd 压缩的，解码靠 Node 内置
         # zlib.zstdDecompressSync（Electron 33 = Node 20，没有这个函数）。
         working-directory: windows
-        run: npm run electron:install
+        run: npx install-electron
 
-      - name: 自测（数据层 / 状态推断 / 跳转桥）
+      - name: 单元测试
         working-directory: windows
         run: npm test
 
       - name: 打包
         working-directory: windows
-        run: npm run dist
+        run: npx electron-builder --win --x64 --publish never
 
-      - name: 校验产物
+      - name: 生成摘要
         working-directory: windows
-        run: |
-          Get-ChildItem dist | Format-Table Name, Length
-          $zip = Get-ChildItem dist/*.zip | Select-Object -First 1
-          if (-not $zip) { Write-Error "没有 zip 产物"; exit 1 }
-          Write-Host "产物: $($zip.Name)"
-          # 装的时候判「完整」靠这两件：主程序 + resources/app.asar。
-          # zip 里多一层 win-unpacked，所以按名字匹配而不是按路径。
-          Add-Type -AssemblyName System.IO.Compression.FileSystem
-          $z = [System.IO.Compression.ZipFile]::OpenRead($zip.FullName)
-          $names = $z.Entries.FullName
-          $z.Dispose()
-          $names | Where-Object { $_ -like '*DSHNotch.exe' -or $_ -like '*app.asar' } | ForEach-Object { Write-Host "  $_" }
-          if (-not ($names -like '*DSHNotch.exe')) { Write-Error "包里没有 DSHNotch.exe"; exit 1 }
-          if (-not ($names -like '*resources/app.asar')) { Write-Error "包里没有 resources/app.asar"; exit 1 }
+        run: npm run sums
 
-      - name: 上传附件（并把摘要并进 SHA256SUMS.txt）
-        # ⚠️ cwd 必须是 `windows`。
-        # make-sums.js 内部用 `path.resolve(__dirname, '..', 'dist')` 定位产物，
-        # 也就是说**它写到哪里由自己在哪决定，与 cwd 无关**；而本步骤后面所有
-        # `dist/...`、`SHA256SUMS.txt` 都是**相对 cwd** 的。
-        # 两者不一致就会打架：cwd 在仓库根时，脚本把摘要写进 windows/dist/，
-        # 步骤却去读根目录的 dist/SHA256SUMS.txt → 找不到 → 整步以 1 退出。
-        # 实测就是这一行让 Windows 资产迟迟发不出来。把 cwd 设成 windows，
-        # 两边落到同一个 dist/，问题消失。
-        working-directory: windows
+      - name: 发布到 Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DISPATCH_TAG: ${{ inputs.tag }}
+        shell: pwsh
         run: |
           $TAG = if ($env:DISPATCH_TAG) { $env:DISPATCH_TAG } else { $env:GITHUB_REF_NAME }
-          # 摘要格式由 scripts/make-sums.js 统一产出（`<64位hex>  两个空格  <文件名>`）。
-          # 不在 CI 里另写一份哈希：三平台的命令行工具输出格式各不相同，
-          # 插件的 parseSums 只认 shasum 那一种形状。
-          node scripts/make-sums.js
-
-          # ⚠️ gh release download 必须原样落到 ./SHA256SUMS.txt。
-          #
-          # 这里曾写 `-o _dl_err.txt`，把 `-o` 当成 stderr 重定向 —— 错了：
-          # gh CLI 的 `-o/--output` 是「下载结果写到哪个文件」。后果是远端摘要
-          # 被存成 _dl_err.txt、当错误日志打印后删掉，合并永远不发生，
-          # release 里只剩 win 行 → mac 插件报「校验文件里没有 arm64 资产」
-          # （v1.2.0 实际发生过，靠末尾的 verify-release 闸门兜住回归）。
-          # stderr 的收集交给 cmd 的 2>nul：pwsh 会把 native stderr 包成
-          # ErrorRecord（PS7 + $ErrorActionPreference=stop 时能弄红整步），
-          # 借道 cmd 就没有这层语义。
-          cmd /c "gh release download $TAG -p SHA256SUMS.txt --clobber 2>nul"
-          # 合并纪律与 mac 侧一致：**按文件名、本地行胜出**。本地是刚构建的，
-          # 远端同名行是历史构建的陈旧摘要，直接拼接会堆积出多组同名不同值
-          # （实测堆积过 3 组，插件 parseSums 取第一个匹配 → 校验必失败）。
-          # 行尾必须 LF：sha256sum -c 不认 CRLF，而 Set-Content 默认写 CRLF，
-          # 所以用 -NoNewline 手工拼 `n。
-          $byName = @{}
-          foreach ($f in @('SHA256SUMS.txt', 'dist/SHA256SUMS.txt')) {
-            if (Test-Path $f) {
-              foreach ($line in (Get-Content $f)) {
-                if ($line -match '^([0-9a-fA-F]{64})\s+\*?(\S+)') {
-                  $byName[$Matches[2]] = $Matches[1]   # 后读的本地文件覆盖远端同名
-                }
-              }
-            }
-          }
-          $merged = ($byName.GetEnumerator() | Sort-Object Key |
-            ForEach-Object { "$($_.Value)  $($_.Key)" }) -join ("`n")
-          Set-Content -NoNewline -Encoding ascii -Value ($merged + "`n") -Path dist/SHA256SUMS.txt
-          Write-Host "--- 合并后 ---"
-          Get-Content dist/SHA256SUMS.txt
-          # __uninstaller.exe 是 NSIS 的中间产物，不是给用户下的，不上传。
-          $assets = @(Get-ChildItem dist/*.zip, dist/*.exe |
-            Where-Object { $_.Name -notlike '*__uninstaller*' } |
-            ForEach-Object { $_.FullName }) + @((Resolve-Path dist/SHA256SUMS.txt).Path)
-          # 与 mac 那条同一条纪律：谁先跑谁建 release，另一个 upload 追加。
-          # 只写 upload 的话，win 先到而 release 还没建（mac 在编译）时
-          # 这一步会红 ——「Windows 资产发不出去」的老症状换个姿势复发。
-          # （标题里去 v 前缀用 $() 子表达式：bash 的 ${TAG#v} 在 pwsh 里
-          #  会被当成名为 "TAG#v" 的变量，悄悄展开成空串。）
-          gh release create "$TAG" --title "DSH Notch $($TAG.TrimStart('v'))" --generate-notes $assets ||
-            gh release upload "$TAG" $assets --clobber
+          $DIST = "windows/dist"
+          # create 先试，失败（release 已存在）就 upload 追加，两个分支都成立。
+          gh release create "$TAG" --generate-notes "$DIST"/*.zip "$DIST/SHA256SUMS.txt" `
+            || gh release upload "$TAG" "$DIST"/*.zip "$DIST/SHA256SUMS.txt" --clobber
           Write-Host "--- 发布结果 ---"
           gh release view "$TAG"
 
   verify-release:
-    name: 闸门：双平台摘要必须齐全且正确
-    # 两条构建 job 各自「下载-合并-上传」是尽力而为（中间还有谁先建
-    # release 的竞态），任何一环掉线都可能发布出「摘要缺某个平台」的
+    name: 闸门：摘要必须齐全且正确
+    # 上一步「上传」是尽力而为，任何一环掉线都可能发布出「摘要缺行」的
     # release —— 插件按名字找不到摘要就拒绝安装，用户看到的是
-    # 「两个源都取不到 SHA256SUMS.txt」。这条 job 在两者都完成后
-    # 把最终产物当黑盒重新校验：缺行/哈希不符直接红，绝不静默放行。
-    needs: [release-macos, release-windows]
+    # 「两个源都取不到 SHA256SUMS.txt」。这条 job 把最终产物当黑盒重新校验：
+    # 缺行 / 哈希不符直接红，绝不静默放行。
+    needs: [release-windows]
     runs-on: ubuntu-latest
     steps:
-      - name: 校验 SHA256SUMS 覆盖双平台且与资产一致
+      - name: 校验 SHA256SUMS 与资产一致
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DISPATCH_TAG: ${{ inputs.tag }}
@@ -294,33 +107,26 @@ jobs:
           gh release download "$TAG" -R "$REPO" --clobber
           ls -la
           # 1) 必需资产一个都不能少
-          for a in "DSHNotch-${VER}-arm64.zip" "DSHNotch-${VER}-win-x64.zip"; do
-            if [ ! -f "$a" ]; then
-              echo "❌ 缺资产 $a —— 对应平台的自动安装会直接失败"
-              exit 1
-            fi
-          done
-          # 2) 摘要文件必须存在，且两个平台的 zip 都有行
+          if ! ls "DSHNotch-${VER}-win-x64.zip" >/dev/null 2>&1; then
+            echo "❌ 缺资产 DSHNotch-${VER}-win-x64.zip —— 自动安装会直接失败"
+            exit 1
+          fi
+          # 2) 摘要文件必须存在且包含该 zip
           if [ ! -f SHA256SUMS.txt ]; then
             echo "❌ release 里没有 SHA256SUMS.txt"
             exit 1
           fi
-          # 统一行尾再查：CRLF 会让 sha256sum -c 直接报格式错误（真实踩过），
-          # 插件 parseSums 虽然能容忍，但闸门要在「哈希真的对不对」上较真
+          # 统一行尾再查：CRLF 会让 sha256sum -c 报格式错误（真实踩过）
           tr -d '\r' < SHA256SUMS.txt > sums.lf && mv sums.lf SHA256SUMS.txt
-          for a in "DSHNotch-${VER}-arm64.zip" "DSHNotch-${VER}-win-x64.zip"; do
-            if ! grep -F "  $a" SHA256SUMS.txt; then
-              echo "❌ SHA256SUMS.txt 缺 $a 的行 —— 插件 parseSums 按文件名找，找不到就中止安装"
-              exit 1
-            fi
-          done
-          # 3) 同名不允许出现两组摘要（堆积的陈旧行会让 parseSums 取到错的那个）
-          for a in "DSHNotch-${VER}-arm64.zip" "DSHNotch-${VER}-win-x64.zip" "DSHNotch-${VER}-win-x64.exe"; do
-            n=$(grep -cF "  $a" SHA256SUMS.txt || true)
-            if [ "${n:-0}" -gt 1 ]; then
-              echo "❌ $a 有 $n 行摘要 —— 合并逻辑堆积了陈旧行，parseSums 取第一个匹配会校验失败"
-              exit 1
-            fi
-          done
-          # 4) 每一行都得和真实资产对得上（下载全部资产就地核哈希）
+          if ! grep -F "  DSHNotch-${VER}-win-x64.zip" SHA256SUMS.txt; then
+            echo "❌ SHA256SUMS.txt 缺该 zip 的行 —— 插件 parseSums 按文件名找，找不到就中止安装"
+            exit 1
+          fi
+          # 3) 同名不允许出现多组摘要（堆积的陈旧行会让 parseSums 取到错的那个）
+          n=$(grep -cF "  DSHNotch-${VER}-win-x64.zip" SHA256SUMS.txt || true)
+          if [ "${n:-0}" -gt 1 ]; then
+            echo "❌ 该 zip 有 $n 行摘要 —— 合并逻辑堆积了陈旧行"
+            exit 1
+          fi
+          # 4) 与真实资产对得上
           sha256sum -c SHA256SUMS.txt

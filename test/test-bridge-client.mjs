@@ -497,24 +497,23 @@ console.log('\n=== T6b: 跨平台应用数据目录（Windows 版开工前必须
   check('configFilePath() 在 appDataDir 里',
     server.configFilePath().startsWith(real), server.configFilePath());
 
-  // 源码里不该有**绕开 appDataDir()** 的硬编码 Library 路径。
-  // darwin 分支那一行是合法的（只在非 win/linux 时才走到），所以按"出现次数"查：
-  // 整个文件里 Library 路径只该出现一次，且必须在 appDataDir 里。
+  // 源码里不该有**绕开 appDataDir()** 的硬编码路径。
+  // 本插件仅支持 Windows：macOS 的 `~/Library/Application Support` 路径
+  // 已随 macOS 支持一起删除，连兜底分支都不该再出现 —— 留着它会让
+  // 人在非 Windows 平台上以为插件仍支持那边。
   const idxSrc = fs.readFileSync(path.join(ROOT, 'lib', 'index.js'), 'utf8');
   const code = idxSrc.split('\n')
     .filter((l) => !/^\s*(\/\/|\*)/.test(l))          // 去注释
-    .filter((l) => /nodePath\.join\([^)]*'Library'/.test(l));
-  check('Library 路径只在 appDataDir 的 darwin 分支出现一次',
-    code.length === 1, '出现 ' + code.length + ' 次: ' + JSON.stringify(code));
+    .filter((l) => /'Library'|DSHNotch\.app|\.app'/.test(l));
+  check('不再有 macOS 专有路径（Library / .app）',
+    code.length === 0, '出现 ' + code.length + ' 次: ' + JSON.stringify(code));
 
-  // 那一处必须夹在 appDataDir 的声明与 configFilePath 之间（即在函数体内）
-  const NEEDLE = "nodePath.join(home, 'Library'";
+  // 数据目录只由 appDataDir() 一处决定，别处不得重复拼
   const atFn = idxSrc.indexOf('export function appDataDir()');
-  const atUse = idxSrc.indexOf(NEEDLE);
   const atNext = idxSrc.indexOf('export function configFilePath()');
-  check('那一处就在 appDataDir 函数体内（不在别的函数里重复拼路径）',
-    atFn >= 0 && atUse > atFn && atNext > atUse,
-    'appDataDir@' + atFn + ' 使用@' + atUse + ' configFilePath@' + atNext);
+  check('appDataDir 与 configFilePath 都存在且顺序正确',
+    atFn >= 0 && atNext > atFn,
+    'appDataDir@' + atFn + ' configFilePath@' + atNext);
 }
 
 // ===========================================================================

@@ -2,7 +2,7 @@
 /**
  * 本机跳转桥 —— Windows 版。
  *
- * 移植自 `swift/Sources/DSHNotch/Core/SessionJump.swift` 的桥那半边。
+ * 跳转桥的客户端半边。
  *
  * ## 桥是怎么来的
  *

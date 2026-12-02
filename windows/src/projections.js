@@ -2,7 +2,7 @@
 /**
  * 投影读取 —— Windows 版。
  *
- * 移植自 `swift/Sources/DSHNotch/Core/ProjectionCache.swift`。
+ * 投影快照的读取与缓存。
  *
  * ## 关键认知：投影不是自己算的，是读 DSH 写的快照
  *

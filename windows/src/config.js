@@ -2,7 +2,7 @@
 /**
  * 岛的运行配置 —— Windows 版。
  *
- * 移植自 `swift/Sources/DSHNotch/Core/IslandConfig.swift`，语义一一对应。
+ * 配置读取与原子写回。
  *
  * ## 这份文件为什么存在
  *
@@ -45,7 +45,7 @@ const WHITELIST = [
 const PLACEMENTS = ['notch', 'floating', 'top-right', 'top-left'];
 
 /** platformMode 的合法取值，同上。`auto` 在 Windows 上也解析成 windows。 */
-const PLATFORM_MODES = ['auto', 'macos', 'windows'];
+const PLATFORM_MODES = ['auto', 'windows'];
 
 /** `%APPDATA%\DSHNotch` —— 与 `lib/index.js` 的 `appDataDir()` 同判定。 */function appDataDir() {
   if (process.platform === 'win32') {
@@ -57,8 +57,9 @@ const PLATFORM_MODES = ['auto', 'macos', 'windows'];
       ? path.join(appData, 'DSHNotch')
       : path.join(os.homedir(), 'DSHNotch');
   }
-  // 非 Windows（比如有人在 macOS 上跑自检）：退回 macOS 侧的位置，方便对照
-  return path.join(os.homedir(), 'Library', 'Application Support', 'DSHNotch');
+  // 非 Windows（例如在别的平台上跑自检）：退回用户主目录下的约定目录。
+  // 本插件仅支持 Windows，这条只是「异常平台上也别抛错」的兜底。
+  return path.join(os.homedir(), '.dsh-notch');
 }
 
 /**
@@ -79,7 +80,7 @@ function defaultValue() {
     idleHide: true,           // 空闲自动收起
     scale: 1.0,
     placement: 'notch',       // notch | floating | top-right | top-left
-    platformMode: 'auto',     // auto | macos | windows
+    platformMode: 'auto',     // auto | windows
     raw: {},
     fileExists: false,
   };

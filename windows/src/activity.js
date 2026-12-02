@@ -2,7 +2,7 @@
 /**
  * 活动状态与增量游标 —— Windows 版。
  *
- * 移植自 `swift/Sources/DSHNotch/Core/Activity.swift` 与 `SessionEvent.swift`。
+ * 状态机与文本抽取的实现说明。
  *
  * ## ⚠️ 真实数据上的重要落差（别假装不存在）
  *

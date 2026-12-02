@@ -224,18 +224,11 @@ console.log('\n✅ 已加入 dsh.profile.bundles：');
 for (const b of manifest.dsh.profile.bundles) console.log('     · ' + b);
 console.log(`   备份：${backup}`);
 console.log('\n👉 重启 DSH Desktop 后生效。然后确认桥起来了：');
-// 这里原来硬编码 macOS 的 ~/Library/Application Support/DSHNotch/bridge.json。
-// Windows 上照抄会让人去 cat 一个永远不存在的路径 → 以为桥没起来。
 // 必须跟桥客户端用同一套目录推导（见 lib/index.js 的 appDataDir）。
+// 本插件仅支持 Windows，所以只保留 %APPDATA%\DSHNotch 这一条；
+// 其余平台的兜底只为「在异常环境里也不至于打印 undefined」。
 {
-  const appData = process.env.APPDATA;
-  const bridgeJson = process.platform === 'win32'
-    ? path.join(appData || path.join(HOME, 'AppData', 'Roaming'), 'DSHNotch', 'bridge.json')
-    : process.platform === 'darwin'
-      ? path.join(HOME, 'Library', 'Application Support', 'DSHNotch', 'bridge.json')
-      : path.join(process.env.XDG_DATA_HOME || path.join(HOME, '.local', 'share'), 'DSHNotch', 'bridge.json');
+  const appData = process.env.APPDATA || path.join(HOME, 'AppData', 'Roaming');
+  const bridgeJson = path.join(appData, 'DSHNotch', 'bridge.json');
   console.log('   ' + JSON.stringify(bridgeJson) + '  （存在即桥起来了）');
-}
-if (process.platform === 'darwin') {
-  console.log('   macOS 上还会自动把 DSHNotch.app 装好。');
 }

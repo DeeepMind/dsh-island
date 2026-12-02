@@ -205,12 +205,10 @@
       notchEnabled: pick('notchEnabled', true),
       jumpEnabled: pick('jumpEnabled', true),
       placement: placementOf(c, raw),
-      // 'auto' 在 Windows 端就是 windows 主题：这套渲染层只在 Windows 跑，
-      // 没有别的答案可「自动」。留 auto 是为了让面板的默认值与 macOS 共用。
-      theme: (() => {
-        const v = c.platformMode || raw.platformMode;
-        return v === 'macos' ? 'macos' : 'windows';
-      })(),
+      // 本渲染层只在 Windows 跑，主题恒为 windows。
+      // 保留 theme 这个字段（而不是删掉）是因为 CSS 侧已经按
+      // [data-theme] 组织，将来若要加浅色/深色等变体，这里是唯一的入口。
+      theme: 'windows',
     };
   }
 

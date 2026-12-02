@@ -1,6 +1,6 @@
 # DSH Notch for Windows
 
-Windows 版的刘海灵动岛。**状态：已实现，并在 Windows 11 真机上跑通。**
+Windows 版灵动岛（本插件仅支持 Windows）。**状态：已实现，并在 Windows 11 真机上跑通。**
 
 > 接手时的状态是「数据层完成、UI 未做、一行都没在 Windows 上跑过」。
 > 现在 UI/托盘/跳转/打包/插件自动安装都已补齐，并在**真机 + 真实 `~/.dsh`
@@ -27,7 +27,7 @@ windows/
 ├── src/
 │   ├── session-source.js  ✅ 会话发现 + zstd 解压 + 事件解码
 │   ├── projections.js     ✅ 读 DSH 的投影快照 + 宽松解析
-│   ├── config.js          ✅ 读 client-config.json（与 macOS 版同一份协议）
+│   ├── config.js          ✅ 读 client-config.json
 │   ├── activity.js        ✅ Activity / ActivityCursor 移植（状态机 + 文本抽取）
 │   ├── monitor.js         ✅ SessionMonitor 移植 + 事件游标优先 / 投影兜底
 │   ├── bridge.js          ✅ 本机跳转桥的客户端半边（POST /jump、GET /health）
@@ -60,7 +60,7 @@ windows/
 | 插件服务端自动安装 | ✅ 逻辑已实现并有 38 项断言；**真下载没跑完** —— 本机被 MITM 代理的证书卡住（原因与结论见下文「带 MITM 代理的机器」一节） |
 | 插件能被 DSH 加载 | ✅ 在真实 profile 里注册后 `import('@dsh-external/dsh-vibe-island')` 成功（26ms），导出 `apply/inject/...` |
 
-## 外形与架构：macOS 版的同款结论
+## 外形与架构
 
 ![折叠态](../docs/screenshots/compact-thinking.png)
 ![展开态](../docs/screenshots/hud-thinking.png)
@@ -70,7 +70,7 @@ windows/
 macOS 上物理刘海是个方角矩形缺口，岛是它的延伸。Windows 没有刘海，
 直接画个悬浮药丸只会像贴了膏药 —— 缺了「它从屏幕顶部长出来」这个视觉锚点。
 
-做法照搬 `swift/UI/NotchShape.swift` 的结论：**窗口顶端与屏幕（工作区）
+设计上的结论：**窗口顶端与屏幕（工作区）
 顶端重合，岛体顶边平直、两个方角落在屏幕边界上**，整体就读作「从屏幕
 边缘长出来的一块」。实现是两处协作：
 
@@ -129,7 +129,7 @@ v2 的五条纪律（都由测试按源码钉住，见 `test/setup-entry.test.js
 
 ## 交互与动效
 
-设计口径逐条来自 `swift/UI/NotchContentView.swift`，两端读作同一个东西：
+设计口径：
 底色纯黑；「光效」= 顶部一条状态色内发光带（34%→0，折叠 34px/展开 48px）
 + 沿剪影的一圈外发光（55%，仅活跃时）；圆角 12→20；状态点 6px；
 数字全部等宽（走字不抖）；发丝分隔线；胶囊徽标白 10% 底；图标走
@@ -252,7 +252,7 @@ Electron 33 = Node 20.18，**没有这个函数**。升级到 44 后实测
    假样本骗过了测试，这类断言必须用真实形态
 3. **投影文件名有两种**：`session-<id>.json` 与 `<id>.json`（实测两种都有）
 
-## 与 macOS 版共享的东西
+## 配置与协议
 
 | 共享 | 形式 | 说明 |
 | :--- | :--- | :--- |

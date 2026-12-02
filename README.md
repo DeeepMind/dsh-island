@@ -1,20 +1,20 @@
 # 🏝️ DSH DeepIsland
 
-**专为 DeepSeek Harness 设计的双端原生灵动岛状态栏**
+**专为 DeepSeek Harness 设计的原生灵动岛状态栏（Windows）**
 
 实时感知智能体状态 · 深度思维链解析 · 多会话并行监控 · 一键跳转交互
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
-[![Platform](https://img.shields.io/badge/Platform-macOS%20%7C%20Windows-blue.svg)](#-平台支持)
+[![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011-blue.svg)](#-平台支持)
 [![Version](https://img.shields.io/badge/Version-1.0.0-blue.svg)](../../releases)
-[![Tests](https://img.shields.io/badge/Tests-341%20%2B%20714%20passing-brightgreen.svg)](#-开发与测试)
+[![Tests](https://img.shields.io/badge/Tests-333%20%2B%20715%20passing-brightgreen.svg)](#-开发与测试)
 
 <br>
 
 <img src="docs/screenshots/hud-multi.png" alt="DSH DeepIsland" width="760">
 
 <p align="center">
-  <sub>在 macOS 物理刘海或 Windows 屏幕顶端悬浮窗实时显示智能体进度，点击即刻跳转对应会话。</sub>
+  <sub>在 Windows 屏幕顶端悬浮窗实时显示智能体进度，点击即刻跳转对应会话。</sub>
 </p>
 
 ---
@@ -25,7 +25,7 @@
 
 DeepIsland 把状态感知推到系统前台：
 
-- **双端原生形态**：macOS 顶端刘海硬件融合；Windows 顶端无边框贴边悬浮。两端共用同一套视觉语言——纯黑底 + 状态色内发光带。
+- **原生悬浮形态**：屏幕顶端无边框贴边悬浮，与系统融为一体。纯黑底 + 状态色内发光带。
 - **双路状态仲裁**：以会话多帧 zstd 事件流（`ActivityCursor`）为主通道，宿主投影文件作兜底，回合终结时有 `sawTurnEnd` 机制抑制幽灵唤醒。
 - **人在回路即时提醒**：审批请求与用户选择对话框都会立刻切换到琥珀色等待态，并自动展开面板。
 - **会话一键穿梭**：点击列表直接拉起 DSH 并聚焦至对应会话，零权限依赖、免键盘模拟。
@@ -124,20 +124,13 @@ curl -s http://127.0.0.1:47311/health
 </details>
 
 <details>
-<summary><b>🛠️ 备用方案：手动编译安装独立应用</b></summary>
+<summary><b>🛠️ 备用方案：手动部署独立应用</b></summary>
 
 无需插件控制面亦可独立运行原生灵动岛（仅失去一键跳转能力）：
 
-**macOS 原生构建：**
-```bash
-cd swift
-./build.sh install
-```
+**Windows 便携部署：** 从 Releases 下载最新发行版压缩包，解压至 `%LOCALAPPDATA%\Programs\DSHNotch\` 即可。
 
-**Windows 便携部署：**
-从 Releases 下载最新发行版压缩包，解压至 `%LOCALAPPDATA%\Programs\DSHNotch\` 即可。
-
-详见 [`swift/INSTALL.md`](./swift/INSTALL.md) 与 [`windows/README.md`](./windows/README.md)。
+详见 [`windows/README.md`](./windows/README.md)。
 
 </details>
 
@@ -160,10 +153,7 @@ cd swift
 
 ## ⚙️ 配置说明
 
-配置文件位于各系统标准应用数据目录的 `client-config.json`：
-
-- **macOS**：`~/Library/Application Support/DSHNotch/client-config.json`
-- **Windows**：`%APPDATA%\DSHNotch\client-config.json`
+配置文件位于 `%APPDATA%\DSHNotch\client-config.json`。
 
 修改后即时生效（应用端按 `mtime` 自适应轮询配置：活跃 250ms / 空闲或隐藏 1s，无需重启）：
 
@@ -238,29 +228,23 @@ cd swift
 
 | 平台 | 实现语言 | 视觉形态 | 系统兼容性 |
 | :--- | :--- | :--- | :--- |
-| **macOS** | Swift + AppKit (`NSPanel`) | 物理刘海吸附融合 | macOS 13.0 (Ventura) 及以上，原生适配 Apple Silicon / Intel |
 | **Windows** | Electron + HTML5 / CSS3 | 顶端无边框悬浮窗 | Windows 10 / 11 64-bit |
-
----
 
 ## 🧪 开发与测试
 
 项目包含两套无外部测试框架依赖的原生测试集：
 
 ```bash
-# 1. 插件端自动化测试（341 项）
+# 1. 插件端自动化测试（333 项）
 node test/run.mjs all
 
-# 2. Windows 原生端回归测试（714 项）
+# 2. Windows 原生端回归测试（715 项）
 cd windows && npm test
 
-# 3. macOS 原生端测试套件
-cd swift && ./build.sh all-tests
-
-# 4. 驱动真实渲染层生成 2x 高清实机状态截图
+# 3. 驱动真实渲染层生成 2x 高清实机状态截图
 cd windows && npm run shots
 
-# 5. Windows 渲染层性能基准
+# 4. Windows 渲染层性能基准
 cd windows && npm run perf
 ```
 

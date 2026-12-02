@@ -1,6 +1,6 @@
 /* DSHNotch（Windows）—— 岛的样式 v2。
  *
- * 设计口径逐条对照 swift/UI/NotchContentView.swift 移植，两端看起来
+ * 设计口径：以下是本项目的视觉约定，各处修改请保持一致，
  * 是同一个东西：
  *   - 底色纯黑（Mac 是 Color.black，不是深灰渐变）
  *   - 「光效」= 顶部一条状态色内发光带（34% → 0，折叠 34px / 展开 48px）

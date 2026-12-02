@@ -98,9 +98,15 @@ check('placement 非法值退回默认 notch',
   })());
 check('platformMode 写回并读得出',
   (() => {
+    fs.writeFileSync(C.storePath(), JSON.stringify({ platformMode: 'windows' }));
+    C.invalidate();
+    return C.load().platformMode === 'windows';
+  })());
+check('platformMode 已不接受 macos（仅 Windows）',
+  (() => {
     fs.writeFileSync(C.storePath(), JSON.stringify({ platformMode: 'macos' }));
     C.invalidate();
-    return C.load().platformMode === 'macos';
+    return C.load().platformMode === 'auto';
   })());
 check('platformMode 非法值退回 auto',
   (() => {

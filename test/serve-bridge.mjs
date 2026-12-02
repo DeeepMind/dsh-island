@@ -6,7 +6,7 @@
 //
 // 用法（两条命令，桥要在前一条就位）：
 //   node test/serve-bridge.mjs 47311 &
-//   swift/.build/DSHNotch --self-test-jump | grep 投递
+//   DSHNotch --self-test-jump | grep 投递
 // 期望看到「投递调用正常返回（通=true）」；桥不在时是 false（降级，正常）。
 // 完事记得关：kill %1  或  pkill -f serve-bridge
 import path from 'node:path';

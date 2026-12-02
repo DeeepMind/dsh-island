@@ -59,7 +59,7 @@ try {
   dropSchemasteryShim();
 }
 
-const { startBridge, parseSums, releaseArch, appInstallState, BRIDGE_PORT, PLUGIN_VERSION } = mod;
+const { startBridge, parseSums, releaseArch, windowsInstallState, BRIDGE_PORT, PLUGIN_VERSION } = mod;
 
 // ---------------------------------------------------------------------------
 // 端口分配：用一个当前空闲的高位端口，避免撞上真实桥（47311 可能已在跑）
@@ -307,35 +307,34 @@ if (bridge) {
 }
 
 // ===========================================================================
-console.log('\n=== T7: app 安装状态判定 ===');
+console.log('\n=== T7: app 安装状态判定（Windows） ===');
 // ===========================================================================
+// 本插件仅支持 Windows，判据是 exe + resources/app.asar 两件都在。
+// 保留「不只看目录在不在」这条：包在但主程序/资源缺了，症状是
+// 「托盘有图标、双击没反应」，属于最难自查的一类故障。
 {
   fs.rmSync(TMP, { recursive: true, force: true });
-  const mk = (root, { bin = true, zstd = true } = {}) => {
-    const app = path.join(root, 'DSHNotch.app', 'Contents');
-    fs.mkdirSync(path.join(app, 'MacOS'), { recursive: true });
-    fs.mkdirSync(path.join(app, 'Resources'), { recursive: true });
-    if (bin) fs.writeFileSync(path.join(app, 'MacOS', 'DSHNotch'), 'x');
-    if (zstd) fs.writeFileSync(path.join(app, 'Resources', 'zstdlite'), 'x');
+  const mk = (root, { exe = true, asar = true } = {}) => {
+    fs.mkdirSync(path.join(root, 'resources'), { recursive: true });
+    if (exe) fs.writeFileSync(path.join(root, 'DSHNotch.exe'), 'x');
+    if (asar) fs.writeFileSync(path.join(root, 'resources', 'app.asar'), 'x');
   };
 
   const good = path.join(TMP, 'good'); mk(good);
-  const s1 = appInstallState(good, fs, path);
-  check('完整的包判为可用', s1.ok === true, JSON.stringify(s1));
+  const s1 = windowsInstallState(good, fs, path);
+  check('完整的安装判为可用', s1.ok === true, JSON.stringify(s1));
 
-  // 这一条是真实事故的回归测试：早期 .app 在，但 zstdlite 路径错位，
-  // 结果「装上了却读不到任何会话」
-  const noZstd = path.join(TMP, 'nozstd'); mk(noZstd, { zstd: false });
-  const s2 = appInstallState(noZstd, fs, path);
-  check('缺 zstdlite 判为不可用', s2.ok === false && s2.hasApp === true, JSON.stringify(s2));
+  const noAsar = path.join(TMP, 'noasar'); mk(noAsar, { asar: false });
+  const s2 = windowsInstallState(noAsar, fs, path);
+  check('缺 app.asar 判为不可用', s2.ok === false && s2.hasExe === true, JSON.stringify(s2));
 
-  const noBin = path.join(TMP, 'nobin'); mk(noBin, { bin: false });
-  const s3 = appInstallState(noBin, fs, path);
+  const noExe = path.join(TMP, 'noexe'); mk(noExe, { exe: false });
+  const s3 = windowsInstallState(noExe, fs, path);
   check('缺主程序判为不可用', s3.ok === false, JSON.stringify(s3));
 
   const none = path.join(TMP, 'none');
-  const s4 = appInstallState(none, fs, path);
-  check('没装时判为未安装（而不是抛错）', s4.ok === false && s4.hasApp === false, JSON.stringify(s4));
+  const s4 = windowsInstallState(none, fs, path);
+  check('没装时判为未安装（而不是抛错）', s4.ok === false && s4.hasExe === false, JSON.stringify(s4));
 
   fs.rmSync(TMP, { recursive: true, force: true });
 }

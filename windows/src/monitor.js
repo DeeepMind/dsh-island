@@ -2,7 +2,7 @@
 /**
  * 多会话监控器 —— Windows 版。
  *
- * 移植自 `swift/Sources/DSHNotch/Core/SessionMonitor.swift`，
+ * 会话监视：事件游标优先、投影兜底，
  * 并**新增**了 `inferFromProjection()` —— 这一块是 Windows 版独有的，原因见下。
  *
  * ## 为什么要自己推状态
