@@ -6,7 +6,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011-blue.svg)](#-平台支持)
-[![Version](https://img.shields.io/badge/Version-1.0.0-blue.svg)](../../releases)
+[![Version](https://img.shields.io/badge/Version-1.0.1-blue.svg)](../../releases)
 
 <br>
 
