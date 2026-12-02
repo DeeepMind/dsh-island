@@ -78,10 +78,18 @@ jobs:
         run: |
           $TAG = if ($env:DISPATCH_TAG) { $env:DISPATCH_TAG } else { $env:GITHUB_REF_NAME }
           $DIST = "windows/dist"
-          # ⚠️ PowerShell 不会替原生命令展开 `*.zip` 通配符 —— 传过去的是字面量
+          # ⚠️ PowerShell 不会替原生命令展开通配符 —— 传过去的是字面量
           # `windows/dist/*.zip`，gh 找不到文件，报 `no matches found for /*.zip`。
           # 必须自己用 Get-ChildItem 展开成绝对路径列表。
-          $files = @(Get-ChildItem -Path $DIST -Filter *.zip | ForEach-Object { $_.FullName })
+          #
+          # ⚠️ 必须把 .exe 也传上去：make-sums.js 会把 dist 下**所有**产物
+          # 都写进 SHA256SUMS.txt（zip + nsis exe）。只传 zip 的话，闸门跑
+          # `sha256sum -c` 会因为摘要里列了却没上传的 exe 而失败。
+          # 用 Get-ChildItem 显式筛选扩展名（-Include 需配合 -Recurse 或路径
+          # 带通配符才生效，这里直接按扩展名过滤，避免踩那个坑）。
+          $files = @(Get-ChildItem -Path $DIST -File |
+            Where-Object { $_.Extension -in '.zip', '.exe' } |
+            ForEach-Object { $_.FullName })
           $files += (Resolve-Path "$DIST/SHA256SUMS.txt").Path
           Write-Host "将上传 $($files.Count) 个文件："
           $files | ForEach-Object { Write-Host "  $_" }
@@ -139,5 +147,11 @@ jobs:
             echo "❌ 该 zip 有 $n 行摘要 —— 合并逻辑堆积了陈旧行"
             exit 1
           fi
-          # 4) 与真实资产对得上
-          sha256sum -c SHA256SUMS.txt
+          # 4) 与真实资产对得上。只校验实际下载得到的文件 —— 摘要里可能列了
+          #    未上传的产物（比如 nsis 安装包），那不该让插件安装链路红。
+          #    插件的自动安装只认 zip，所以 zip 的哈希必须对。
+          sha256sum -c SHA256SUMS.txt --ignore-missing
+          # 5) 被忽略的（未上传的）行要显式列出来，避免「假装全过了」
+          while read -r _ f; do
+            [ -f "$f" ] || echo "ℹ️ 摘要中列出但未上传：$f（插件安装不使用）"
+          done < SHA256SUMS.txt
