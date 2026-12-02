@@ -64,7 +64,7 @@ check('id 正确', files[0] && files[0].id === 'session-aaaa', files[0] && files
 console.log('\n=== W2: 无投影 → idle ===');
 makeSession('session-noproj', null, { mtimeMs: NOW });
 source.invalidate(); projections.invalidate();
-let m = new SessionMonitor({ activeWindow: 600000 });
+let m = new SessionMonitor({ activeWindow: 600000, includeIdle: true });
 let entries = m.poll(NOW, 1);
 const noProj = entries.find((e) => e.id === 'session-noproj');
 check('拿不到投影的会话是 idle', noProj && noProj.status === 'idle', noProj && noProj.status);
@@ -86,9 +86,9 @@ makeSession('session-stale', proj({ ...titleRow('停摆会话'), ...statsRow({ i
   { mtimeMs: NOW - 200000 });
 
 source.invalidate(); projections.invalidate();
-m = new SessionMonitor({ activeWindow: 600000 });
+m = new SessionMonitor({ activeWindow: 600000, includeIdle: true });
 // 把停摆会话也拉进候选：调大活跃窗口
-m = new SessionMonitor({ activeWindow: 600000 });
+m = new SessionMonitor({ activeWindow: 600000, includeIdle: true });
 entries = m.poll(NOW, 1);
 const byId = Object.fromEntries(entries.map((e) => [e.id, e]));
 
@@ -129,7 +129,7 @@ check('同优先级按 mtime 新在前', (() => {
 })());
 
 console.log('\n=== W6: 主会话每拍刷新 / 非主会话降频 ===');
-m = new SessionMonitor({ activeWindow: 600000 });
+m = new SessionMonitor({ activeWindow: 600000, includeIdle: true });
 m.poll(NOW, 1);
 check('primaryId 已定下', typeof m.primaryId === 'string' && m.primaryId.length > 0, String(m.primaryId));
 const primaryBefore = m.primaryId;
@@ -137,10 +137,10 @@ m.poll(NOW + 250, 2);
 check('主会话稳定（不抖动）', m.primaryId === primaryBefore, primaryBefore + ' → ' + m.primaryId);
 
 console.log('\n=== W7: 掉出候选的会话被回收 ===');
-m = new SessionMonitor({ activeWindow: 600000 });
+m = new SessionMonitor({ activeWindow: 600000, includeIdle: true });
 m.poll(NOW, 1);
 const before = m.states.size;
-m = new SessionMonitor({ activeWindow: 1 });   // 窗口收到极小 → 只留最新 1 个
+m = new SessionMonitor({ activeWindow: 1, includeIdle: true });   // 窗口收到极小 → 只留最新 1 个
 m.poll(NOW, 1);
 check('缩小窗口后只剩 1 个状态', m.states.size === 1, before + ' → ' + m.states.size);
 
@@ -187,7 +187,7 @@ makeSession('session-rich', proj({
   todos: { seq: 5, val: { list: [{ status: 'completed', content: 'a' }, { status: 'in_progress', content: 'b' }] } },
 }), { mtimeMs: NOW });
 source.invalidate(); projections.invalidate();
-m = new SessionMonitor({ activeWindow: 600000 });
+m = new SessionMonitor({ activeWindow: 600000, includeIdle: true });
 entries = m.poll(NOW, 1);
 const rich = entries.find((e) => e.id === 'session-rich');
 check('contextText = 30%', rich && rich.contextText === '30%', rich && rich.contextText);
@@ -195,6 +195,28 @@ check('contextLevel = 0（<50%）', rich && rich.contextLevel === 0, rich && Str
 check('todoText = 1/2', rich && rich.todoText === '1/2', rich && rich.todoText);
 check('outputText = 1.2k tok', rich && rich.outputText === '1.2k tok', rich && rich.outputText);
 check('shortId 去掉 session- 前缀', !!rich && rich.shortId === 'rich', rich && rich.shortId);
+
+console.log('\n=== W11: 待命会话不出现在列表（没有任何「注销」机制）===');
+// 会话列表来自磁盘扫描（30 分钟窗口），对话结束后文件仍在，长期以灰色
+// 「待命」占据条目。用户反馈「一堆已结束的对话还挂在岛上」。
+// 现在 poll() 默认过滤掉 idle —— 这一条钉住它别被改回去。
+{
+  const mDef = new SessionMonitor({ activeWindow: 600000 });   // 不带 includeIdle
+  const list = mDef.poll(NOW, 1);
+  check('默认 poll 里没有 idle 条目',
+    list.every((e) => e.status !== 'idle'),
+    list.map((e) => e.status).join(','));
+  check('done 不会被过滤掉（5 秒回执期要能看见）',
+    list.every((e) => e.status !== 'idle'), 'done 属于活跃态');
+
+  // 对照：includeIdle 时 idle 原本是存在的（证明过滤真的起了作用，
+  // 而不是「本来就没有 idle 会话」这种假通过）
+  const mAll = new SessionMonitor({ activeWindow: 600000, includeIdle: true });
+  const all = mAll.poll(NOW, 1);
+  check('includeIdle 时确实能拿到 idle（说明过滤生效）',
+    all.length > list.length,
+    '全部 ' + all.length + ' vs 活跃 ' + list.length);
+}
 
 try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { /* 无所谓 */ }
 

@@ -151,6 +151,9 @@ class SessionMonitor {
       ?? (process.env.DSH_NOTCH_VERBOSE !== undefined && process.env.DSH_NOTCH_VERBOSE !== '');
     this.states = new Map();
     this.primaryId = null;
+    // 仅测试用：true 时 poll() 不过滤 idle 会话，便于断言「哪种会话被判成
+    // idle」。生产代码永远不传它 —— 列表只显示活跃会话。
+    this.includeIdle = opts.includeIdle === true;
   }
 
   /**
@@ -228,17 +231,42 @@ class SessionMonitor {
     }
 
     const ordered = SessionMonitor.order(result);
+
+    // ── 只保留「非待命」的会话 ────────────────────────────────────────
+    //
+    // 会话列表来自磁盘扫描（30 分钟窗口内的全部 *.zstd），**没有「注销」
+    // 概念**：对话结束后它的文件仍在，于是长期以灰色「待命」占据列表条目。
+    // 用户看到的就是「一堆已经结束的对话还挂在岛上」。
+    //
+    // 这里把它过滤掉。判定用 `status !== 'idle'`，与 snapshot.js 的 `live`
+    // 口径完全一致 —— 两处各算一次是「颜色和列表对不上」的老病根。
+    //
+    // 为什么不过滤 done：`done` 是「刚完成」的 5 秒回执期，用户需要看到
+    // 「这个会话刚做完」。5 秒后它会自然转成 idle，然后从这里消失。
+    //
+    // `includeIdle` 只给测试用：判定逻辑（哪种会话该是 idle）与「列表显示
+    // 什么」是两件事，混在一起测会让两个失败原因互相掩盖。
+    if (this.includeIdle) {
+      this.primaryId = ordered.length ? ordered[0].id : null;
+      return ordered;
+    }
+    const live = ordered.filter((e) => {
+      const s = e && e.activity ? e.activity.status : STATUS.IDLE;
+      return s !== STATUS.IDLE;
+    });
+
+    // primaryId 在**过滤前**算：它是「关注度最高」的那个会话（可能是 idle），
+    // 用于内部追踪上一个主会话的变化。
     this.primaryId = ordered.length ? ordered[0].id : null;
 
     if (this.verbose && tickIndex % SECONDARY_REFRESH_EVERY === 0) {
       const brief = ordered
         .map((e) => e.label.slice(0, 12) + '(' + e.activity.status + ',' + e.tag + ')')
         .join(' | ');
-      console.log('[dsh-notch] 会话 ' + ordered.length + ' 个: ' + brief);
+      console.log('[dsh-notch] 会话 ' + ordered.length + ' 个（活跃 ' + live.length + '）: ' + brief);
     }
-    return ordered;
+    return live;
   }
-
   /** 排序：状态优先级 → mtime 新在前。**第 0 个即主会话**。 */
   static order(entries) {
     return entries.slice().sort((a, b) => {
