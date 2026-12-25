@@ -1,7 +1,7 @@
 {
   "name": "dsh-notch-windows",
   "productName": "DSHNotch",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "DSH（DeepSeek Harness）灵动岛 · Windows 端",
   "author": "DeeepMind",
   "main": "src/main.js",
@@ -49,7 +49,12 @@
     },
     "directories": {
       "output": "dist"
-    }
+    },
+    "electronLanguages": [
+      "zh-CN",
+      "zh-TW",
+      "en-US"
+    ]
   },
   "dependencies": {
     "jsdom": "^31.0.1"

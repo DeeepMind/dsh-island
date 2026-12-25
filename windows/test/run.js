@@ -25,6 +25,7 @@ const SUITES = [
   'placement-render.test.js',
   'color-transition.test.js',
   'interaction.test.js',
+  'build-config.test.js',
 ];
 
 /**
